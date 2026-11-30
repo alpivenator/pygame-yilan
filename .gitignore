@@ -5,6 +5,3 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 preview_*.png
-
-# Kullanıcıya ait izin dosyası
-opencode.jsonc

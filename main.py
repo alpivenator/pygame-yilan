@@ -134,7 +134,7 @@ def is_opposite(a: tuple[int, int], b: tuple[int, int]) -> bool:
 
 
 def advance(state: GameState) -> None:
-    """Bir tick ilerletir: yönü uygular, çarpışmayı denetler, gıdayı yer."""
+    """Bir tick ilerletir: yönü uygular, çarpışmayı denetler, meyveyi yer."""
     if state.game_over or state.paused:
         return
 
