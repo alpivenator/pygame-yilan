@@ -12,25 +12,37 @@ dosyası yok — tahta, yılan ve yiyecek tamamen kod içinde çizilir.
   ışık haleleri ve gradyanlı yılan gövdesi.
 - Sabit adımlı mantık + enterpolasyonlu çizim: yılan 130 ms'de bir sıçramaz,
   ekranın 120 Hz'inde akıcı ilerler.
-- Her gıdada oyun hızlanır; 20×20 tahtayı tamamen doldurursan kazanırsın.
+- Her meyve yenince oyun hızlanır; 20×20 tahtayı tamamen doldurursan kazanırsın.
 - Harici asset yok: tek dosya, `pip install` sonrası doğrudan çalışır.
 
 ## Gereksinimler
 
-- **Python 3.12** (3.14 için pygame wheel'ı yayımlanmıyor, derlemeye düşüyor)
+- **Python 3.11, 3.12 veya 3.13** (3.14 ve üstü için pygame wheel'ı
+  yayımlanmıyor, kurulum derlemeye düşüyor)
 - `pygame-ce` (bkz. `requirements.txt`)
 
-## Kurulum
+## Hızlı başlatma
+
+    chmod +x play.sh   # yalnızca bir kez
+    ./play.sh
+
+`play.sh` sırasıyla `python3.13`, `python3.12`, `python3.11` ve `python3`
+ikililerini arar, uygun olanla `.venv` sanal ortamını oluşturur ve `pygame-ce`
+eksikse kurar. Mevcut `venv/` veya `.venv/` dizini varsa yeniden kullanılır.
+Betiğe verilen argümanlar doğrudan oyuna geçer:
+
+    ./play.sh --help
+    ./play.sh --smoke-test
+
+## Manuel kurulum
 
     python3 -m venv .venv
     source .venv/bin/activate
     pip install -r requirements.txt
-
-Windows'ta sanal ortamı etkinleştirmek için `.venv\Scripts\activate` kullanılır.
-
-## Oynama
-
     python main.py
+
+Windows'ta sanal ortamı etkinleştirmek için `.venv\Scripts\activate` kullanılır;
+`play.sh` yalnızca POSIX kabuklarında (Linux, macOS) çalışır.
 
 ## Kontroller
 
@@ -57,7 +69,7 @@ Harici dosya yok; her şey kod içinde çiziliyor:
   kontrastlı dama dokusu ve ızgara çizgileri.
 - Yılan tek parça bir gövde olarak çiziliyor: kalın çizgi + yuvarlak eklemler,
   baştan kuyruğa lime → turkuaz → mavi gradyan ve ince parlak kenar.
-- Başın altında yumuşak ışık halesi, gıdanın çevresinde sıcak parıltı.
+- Başın altında yumuşak ışık halesi, meyvenin çevresinde sıcak parıltı.
 - Skor ve en yüksek değer vurgu renkleriyle başlıkta.
 
 ## Proje yapısı
@@ -65,6 +77,7 @@ Harici dosya yok; her şey kod içinde çiziliyor:
 ```
 .
 ├── main.py             oyunun tamamı (tek dosya)
+├── play.sh             başlatıcı (ortam ve bağımlılık kontrolü)
 ├── preview_shot.py     ekran görüntüsü üreten yardımcı betik
 ├── requirements.txt    bağımlılıklar
 ├── docs/               README görselleri
