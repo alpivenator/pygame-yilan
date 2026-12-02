@@ -1,0 +1,6 @@
+# Pencere ölçeği: 1.0 = 800x622 tasarım boyutu. Varsayılan 1.25 (1000x778).
+# 1080p ekranlarda üst sınır ~1.7; 1.5 de güvenli.
+scale = 1.25
+
+# Oyun tam ekran başlasın mı? (F11 ile oyun içinden de değiştirilebilir)
+fullscreen = false

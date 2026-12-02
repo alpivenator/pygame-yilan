@@ -7,17 +7,42 @@ import math
 import os
 import random
 import sys
+import tomllib
+import warnings
 from dataclasses import dataclass, field
 from typing import Sequence
 
 import pygame
 
 GRID = 20
-CELL = 28
-BOARD_SIZE = GRID * CELL
-MARGIN_X = 120
-HEADER_HEIGHT = 62
-WINDOW_SIZE = (BOARD_SIZE + MARGIN_X * 2, BOARD_SIZE + HEADER_HEIGHT)
+BASE_CELL = 28
+BASE_MARGIN_X = 120
+BASE_HEADER_HEIGHT = 62
+BASE_HEADER_PAD = 20
+BASE_HEADER_BASELINE = 40
+BASE_HEADER_SPEED_Y = 10
+BASE_HEADER_HINT_Y = 36
+BASE_STAT_GAP = 10
+BASE_STAT_BLOCK_GAP = 28
+BASE_OVERLAY_GAP = 26
+BASE_OVERLAY_LINE_GAP = 10
+BASE_BOARD_RADIUS = 10
+BASE_FONT_SIZES = {
+    "label": 18,
+    "value": 28,
+    "side": 20,
+    "hint": 16,
+    "title": 56,
+    "body": 22,
+}
+
+BASE_WINDOW_SIZE = (
+    GRID * BASE_CELL + BASE_MARGIN_X * 2,
+    GRID * BASE_CELL + BASE_HEADER_HEIGHT,
+)
+DEFAULT_SCALE = 1.25
+MIN_SCALE = 0.5
+MAX_SCALE = 3.0
 
 START_TICK_MS = 130
 MIN_TICK_MS = 65
@@ -25,9 +50,11 @@ TICK_STEP_MS = 4
 FOOD_POINTS = 10
 SMOKE_TEST_TICKS = 400
 FRAME_CAP = 0
-HEAD_GLOW_RADIUS = CELL + 6
-FOOD_GLOW_RADIUS = int(CELL * 1.25)
-HEADER_PAD = 20
+FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fonts")
+FONT_REGULAR = os.path.join(FONT_DIR, "PixelifySans-Regular.ttf")
+FONT_BOLD = os.path.join(FONT_DIR, "PixelifySans-SemiBold.ttf")
+CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.toml")
+HINT_TEXT = "P duraklat  ·  R yeniden başlat  ·  F11 tam ekran  ·  ESC çık"
 
 UP = (0, -1)
 DOWN = (0, 1)
@@ -56,6 +83,7 @@ BOARD_BORDER = (88, 96, 158)
 GRID_LINE = (29, 33, 57)
 TEXT = (233, 238, 255)
 TEXT_DIM = (124, 133, 178)
+OVERLAY_LINE = (178, 188, 224)
 ACCENT = (154, 245, 96)
 ACCENT_SOFT = (86, 220, 190)
 SNAKE_TAIL = (26, 130, 200)
@@ -65,6 +93,140 @@ FOOD = (255, 92, 92)
 FOOD_GLOW = (255, 150, 120)
 EYE_WHITE = (245, 248, 255)
 EYE_DARK = (14, 16, 26)
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Pencere ölçüsünden türeyen tahta, header ve font ölçüleri."""
+
+    scale: float
+    cell: int
+    header_height: int
+    header_pad: int
+    header_baseline: int
+    header_speed_y: int
+    header_hint_y: int
+    stat_gap: int
+    stat_block_gap: int
+    overlay_gap: int
+    overlay_line_gap: int
+    board_radius: int
+    board_size: int
+    board_x: int
+    board_y: int
+    window_size: tuple[int, int]
+    glow_radius: int
+    food_glow_radius: int
+    font_sizes: dict[str, int]
+
+    def board_rect(self) -> pygame.Rect:
+        return pygame.Rect(self.board_x, self.board_y, self.board_size, self.board_size)
+
+    def cell_center(self, cell: tuple[int, int]) -> tuple[int, int]:
+        x, y = cell
+        return (
+            self.board_x + x * self.cell + self.cell // 2,
+            self.board_y + y * self.cell + self.cell // 2,
+        )
+
+
+@dataclass(frozen=True)
+class Settings:
+    scale: float = DEFAULT_SCALE
+    fullscreen: bool = False
+
+
+def clamp_scale(scale: float) -> float:
+    try:
+        value = float(scale)
+    except (TypeError, ValueError):
+        return DEFAULT_SCALE
+    if not math.isfinite(value):
+        return DEFAULT_SCALE
+    return max(MIN_SCALE, min(MAX_SCALE, value))
+
+
+def scaled(base: int, scale: float, minimum: int = 1) -> int:
+    return max(minimum, round(base * scale))
+
+
+def make_layout(scale: float, cell: int, header_height: int, window_size: tuple[int, int]) -> Layout:
+    """Ölçek ve pencere ölçüsünden tam yerleşimi üretir."""
+    scale = clamp_scale(scale)
+    board_size = GRID * cell
+    width, height = max(1, window_size[0]), max(1, window_size[1])
+    board_x = max(0, (width - board_size) // 2)
+    slack = max(0, height - header_height - board_size)
+    board_y = header_height + slack // 2
+    return Layout(
+        scale=scale,
+        cell=cell,
+        header_height=header_height,
+        header_pad=scaled(BASE_HEADER_PAD, scale, 4),
+        header_baseline=scaled(BASE_HEADER_BASELINE, scale, 12),
+        header_speed_y=scaled(BASE_HEADER_SPEED_Y, scale, 2),
+        header_hint_y=scaled(BASE_HEADER_HINT_Y, scale, 8),
+        stat_gap=scaled(BASE_STAT_GAP, scale, 2),
+        stat_block_gap=scaled(BASE_STAT_BLOCK_GAP, scale, 4),
+        overlay_gap=scaled(BASE_OVERLAY_GAP, scale, 8),
+        overlay_line_gap=scaled(BASE_OVERLAY_LINE_GAP, scale, 3),
+        board_radius=scaled(BASE_BOARD_RADIUS, scale, 3),
+        board_size=board_size,
+        board_x=board_x,
+        board_y=board_y,
+        window_size=(width, height),
+        glow_radius=cell + scaled(6, scale, 2),
+        food_glow_radius=max(4, round(cell * 1.25)),
+        font_sizes={name: max(8, round(size * scale)) for name, size in BASE_FONT_SIZES.items()},
+    )
+
+
+def layout_from_scale(scale: float) -> Layout:
+    """Pencereli mod: tasarım ölçüsü ölçekle çarpılır, oran korunur."""
+    scale = clamp_scale(scale)
+    cell = max(6, round(BASE_CELL * scale))
+    header = max(28, round(BASE_HEADER_HEIGHT * scale))
+    margin = max(8, round(BASE_MARGIN_X * scale))
+    board = GRID * cell
+    return make_layout(scale, cell, header, (board + margin * 2, board + header))
+
+
+def layout_from_window(width: int, height: int) -> Layout:
+    """Serbest pencere: tahta sığacak şekilde küçültülür, artan alan kenara dağılır."""
+    width = max(1, int(width))
+    height = max(1, int(height))
+    scale = clamp_scale(min(width / BASE_WINDOW_SIZE[0], height / BASE_WINDOW_SIZE[1]))
+    cell = max(6, round(BASE_CELL * scale))
+    header = max(28, round(BASE_HEADER_HEIGHT * scale))
+    while cell > 4 and (GRID * cell > width or GRID * cell + header > height):
+        cell -= 1
+    if GRID * cell + header > height:
+        header = max(1, height - GRID * cell)
+    return make_layout(scale, cell, header, (width, height))
+
+
+def load_settings(path: str = CONFIG_PATH) -> Settings:
+    """config.toml okur; dosya yoksa veya bozuksa varsayılanları döndürür."""
+    scale = DEFAULT_SCALE
+    fullscreen = False
+    if os.path.exists(path):
+        try:
+            with open(path, "rb") as handle:
+                data = tomllib.load(handle)
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            print(f"config.toml okunamadı ({exc}); varsayılan ayarlar kullanılıyor.", file=sys.stderr)
+        else:
+            raw_scale = data.get("scale", scale)
+            if isinstance(raw_scale, (int, float)) and not isinstance(raw_scale, bool):
+                scale = clamp_scale(raw_scale)
+            else:
+                print("config.toml: 'scale' sayı olmalı; varsayılan kullanılıyor.", file=sys.stderr)
+            raw_fullscreen = data.get("fullscreen", fullscreen)
+            if isinstance(raw_fullscreen, bool):
+                fullscreen = raw_fullscreen
+            else:
+                print("config.toml: 'fullscreen' true/false olmalı; varsayılan kullanılıyor.", file=sys.stderr)
+    return Settings(scale=scale, fullscreen=fullscreen)
 
 
 @dataclass
@@ -89,6 +251,7 @@ class GameState:
 
 @dataclass
 class Assets:
+    layout: Layout
     background: pygame.Surface
     glow: pygame.Surface
     food_glow: pygame.Surface
@@ -171,15 +334,6 @@ def advance(state: GameState) -> None:
         state.best = max(state.best, state.score)
 
 
-def board_rect() -> pygame.Rect:
-    return pygame.Rect(MARGIN_X, HEADER_HEIGHT, BOARD_SIZE, BOARD_SIZE)
-
-
-def cell_center(cell: tuple[int, int]) -> tuple[int, int]:
-    x, y = cell
-    return (MARGIN_X + x * CELL + CELL // 2, HEADER_HEIGHT + y * CELL + CELL // 2)
-
-
 def lerp_color(start: tuple[int, int, int], end: tuple[int, int, int], t: float) -> tuple[int, int, int]:
     t = max(0.0, min(1.0, t))
     return tuple(round(a + (b - a) * t) for a, b in zip(start, end))
@@ -200,7 +354,7 @@ def lerp_cell(start: tuple[int, int], end: tuple[int, int], t: float) -> tuple[f
     )
 
 
-def lerp_snake(prev: list[tuple[int, int]], cur: list[tuple[int, int]], t: float) -> list[tuple[float, float]]:
+def lerp_snake(layout: Layout, prev: list[tuple[int, int]], cur: list[tuple[int, int]], t: float) -> list[tuple[float, float]]:
     """İki tick arasındaki ara konumları hesaplar.
 
     `cur[i] == prev[i - 1]` olduğu için her segment bir hücre geri kayar;
@@ -214,14 +368,14 @@ def lerp_snake(prev: list[tuple[int, int]], cur: list[tuple[int, int]], t: float
             origin = prev[index]
         else:
             origin = prev[-1]
-        points.append(cell_center(lerp_cell(origin, cell, t)))
+        points.append(layout.cell_center(lerp_cell(origin, cell, t)))
     return points
 
 
-def snake_points(state: GameState, alpha: float) -> list[tuple[float, float]]:
+def snake_points(layout: Layout, state: GameState, alpha: float) -> list[tuple[float, float]]:
     if state.paused or state.game_over:
         alpha = 0.0
-    return lerp_snake(state.prev_snake or state.snake, state.snake, max(0.0, min(1.0, alpha)))
+    return lerp_snake(layout, state.prev_snake or state.snake, state.snake, max(0.0, min(1.0, alpha)))
 
 
 def radial_glow(radius: int, color: tuple[int, int, int], peak: int) -> pygame.Surface:
@@ -236,14 +390,16 @@ def radial_glow(radius: int, color: tuple[int, int, int], peak: int) -> pygame.S
     return surface
 
 
-def build_background() -> pygame.Surface:
-    surface = pygame.Surface(WINDOW_SIZE)
-    height = WINDOW_SIZE[1] - 1
-    for y in range(WINDOW_SIZE[1]):
-        pygame.draw.line(surface, lerp_color(BG_TOP, BG_BOTTOM, y / height), (0, y), (WINDOW_SIZE[0], y))
+def build_background(layout: Layout) -> pygame.Surface:
+    width, height = layout.window_size
+    surface = pygame.Surface(layout.window_size)
+    span = max(1, height - 1)
+    for y in range(height):
+        pygame.draw.line(surface, lerp_color(BG_TOP, BG_BOTTOM, y / span), (0, y), (width, y))
 
-    rect = board_rect()
-    pygame.draw.rect(surface, BOARD_BG, rect, border_radius=10)
+    rect = layout.board_rect()
+    cell = layout.cell
+    pygame.draw.rect(surface, BOARD_BG, rect, border_radius=layout.board_radius)
 
     for y in range(GRID):
         for x in range(GRID):
@@ -251,25 +407,37 @@ def build_background() -> pygame.Surface:
             pygame.draw.rect(
                 surface,
                 tone,
-                pygame.Rect(rect.x + x * CELL, rect.y + y * CELL, CELL, CELL),
+                pygame.Rect(rect.x + x * cell, rect.y + y * cell, cell, cell),
             )
 
     for i in range(1, GRID):
-        x = rect.x + i * CELL
+        x = rect.x + i * cell
         pygame.draw.line(surface, GRID_LINE, (x, rect.y), (x, rect.bottom))
-        y = rect.y + i * CELL
+        y = rect.y + i * cell
         pygame.draw.line(surface, GRID_LINE, (rect.x, y), (rect.right, y))
 
-    pygame.draw.rect(surface, BOARD_BORDER, rect.inflate(2, 2), width=1, border_radius=11)
-    pygame.draw.rect(surface, BOARD_BORDER, rect, width=2, border_radius=10)
+    pygame.draw.rect(
+        surface,
+        BOARD_BORDER,
+        rect.inflate(2, 2),
+        width=1,
+        border_radius=layout.board_radius + 1,
+    )
+    pygame.draw.rect(
+        surface,
+        BOARD_BORDER,
+        rect,
+        width=max(1, round(2 * layout.scale)),
+        border_radius=layout.board_radius,
+    )
 
-    surface.blit(build_vignette(), (0, 0))
+    surface.blit(build_vignette(layout), (0, 0))
     return surface
 
 
-def build_vignette() -> pygame.Surface:
-    width, height = WINDOW_SIZE
-    overlay = pygame.Surface(WINDOW_SIZE, pygame.SRCALPHA)
+def build_vignette(layout: Layout) -> pygame.Surface:
+    width, height = layout.window_size
+    overlay = pygame.Surface(layout.window_size, pygame.SRCALPHA)
     steps = 16
     for step in range(1, steps + 1):
         inset_x = int(width * 0.5 * step / steps)
@@ -282,17 +450,39 @@ def build_vignette() -> pygame.Surface:
     return overlay
 
 
-def load_assets() -> Assets:
+def load_font(size: int, bold: bool = False) -> pygame.font.Font:
+    """Pixel fontu yükler; dosya yoksa pygame'in varsayılan fontuna düşer."""
+    path = FONT_BOLD if bold else FONT_REGULAR
+    if os.path.exists(path):
+        return pygame.font.Font(path, size)
+    return pygame.font.Font(None, size)
+
+
+def load_fonts(layout: Layout) -> dict[str, pygame.font.Font]:
+    sizes = layout.font_sizes
+    return {
+        "label": load_font(sizes["label"]),
+        "value": load_font(sizes["value"], bold=True),
+        "side": load_font(sizes["side"], bold=True),
+        "hint": load_font(sizes["hint"]),
+        "title": load_font(sizes["title"], bold=True),
+        "body": load_font(sizes["body"]),
+    }
+
+
+def load_assets(layout: Layout) -> Assets:
+    fonts = load_fonts(layout)
     return Assets(
-        background=build_background(),
-        glow=radial_glow(HEAD_GLOW_RADIUS, SNAKE_HEAD, 105),
-        food_glow=radial_glow(FOOD_GLOW_RADIUS, FOOD_GLOW, 95),
-        font_label=pygame.font.Font(None, 24),
-        font_value=pygame.font.Font(None, 30),
-        font_side=pygame.font.Font(None, 28),
-        font_hint=pygame.font.Font(None, 22),
-        font_title=pygame.font.Font(None, 64),
-        font_body=pygame.font.Font(None, 30),
+        layout=layout,
+        background=build_background(layout),
+        glow=radial_glow(layout.glow_radius, SNAKE_HEAD, 105),
+        food_glow=radial_glow(layout.food_glow_radius, FOOD_GLOW, 95),
+        font_label=fonts["label"],
+        font_value=fonts["value"],
+        font_side=fonts["side"],
+        font_hint=fonts["hint"],
+        font_title=fonts["title"],
+        font_body=fonts["body"],
     )
 
 
@@ -303,21 +493,24 @@ def draw_glow(screen: pygame.Surface, glow: pygame.Surface, center: tuple[float,
 def draw_food(screen: pygame.Surface, assets: Assets, food: tuple[int, int], now: int) -> None:
     if food == (-1, -1):
         return
-    center = cell_center(food)
+    layout = assets.layout
+    center = layout.cell_center(food)
     pulse = 0.5 + 0.5 * math.sin(now / 170.0)
     draw_glow(screen, assets.food_glow, center)
-    radius = max(4, int(CELL * (0.30 + 0.04 * pulse)))
+    radius = max(3, int(layout.cell * (0.30 + 0.04 * pulse)))
     pygame.draw.circle(screen, FOOD, center, radius)
     highlight = (center[0] - radius * 0.30, center[1] - radius * 0.32)
     pygame.draw.circle(screen, lerp_color(FOOD, EYE_WHITE, 0.6), highlight, max(1, int(radius * 0.34)))
 
 
 def draw_snake(screen: pygame.Surface, assets: Assets, state: GameState, alpha: float) -> None:
-    points = snake_points(state, alpha)
+    layout = assets.layout
+    points = snake_points(layout, state, alpha)
     if not points:
         return
 
-    body_width = CELL - 7
+    cell = layout.cell
+    body_width = max(3, round(cell * 0.75))
     half = body_width / 2
     total = len(points)
 
@@ -335,22 +528,23 @@ def draw_snake(screen: pygame.Surface, assets: Assets, state: GameState, alpha: 
     head = points[0]
     draw_glow(screen, assets.glow, head)
 
-    rim_width = max(1, body_width - 14)
+    rim_width = max(1, round(body_width / 3))
     for index in range(total - 1, 0, -1):
         color = lerp_color(gradient_color(index / max(1, total - 1)), EYE_WHITE, 0.20)
         pygame.draw.line(screen, color, points[index - 1], points[index], width=rim_width)
     pygame.draw.line(screen, lerp_color(head_color, EYE_WHITE, 0.22), points[0], points[1], width=rim_width)
 
-    draw_eyes(screen, head, state.direction)
+    draw_eyes(screen, layout, head, state.direction)
 
 
-def draw_eyes(screen: pygame.Surface, head: tuple[float, float], direction: tuple[int, int]) -> None:
+def draw_eyes(screen: pygame.Surface, layout: Layout, head: tuple[float, float], direction: tuple[int, int]) -> None:
+    cell = layout.cell
     cx, cy = head
     dx, dy = direction
     side_x, side_y = -dy, dx
-    forward = CELL * 0.22
-    offset = CELL * 0.20
-    eye_radius = max(2, int(CELL * 0.115))
+    forward = cell * 0.22
+    offset = cell * 0.20
+    eye_radius = max(2, int(cell * 0.115))
     for sign in (-1, 1):
         ex = cx + dx * forward + side_x * offset * sign
         ey = cy + dy * forward + side_y * offset * sign
@@ -371,41 +565,58 @@ def blit_stat(
     value_text: str,
     value_color: tuple[int, int, int],
 ) -> int:
-    label = assets.font_label.render(label_text, True, TEXT_DIM)
-    screen.blit(label, (x, 22))
-    value = assets.font_value.render(value_text, True, value_color)
-    screen.blit(value, (x + label.get_width() + 10, 14))
-    return x + label.get_width() + value.get_width() + 10
+    layout = assets.layout
+    label = assets.font_label.render(label_text, False, TEXT_DIM)
+    value = assets.font_value.render(value_text, False, value_color)
+    screen.blit(label, (x, layout.header_baseline - assets.font_label.get_ascent()))
+    value_x = x + label.get_width() + layout.stat_gap
+    screen.blit(value, (value_x, layout.header_baseline - assets.font_value.get_ascent()))
+    return value_x + value.get_width()
 
 
 def draw_header(screen: pygame.Surface, assets: Assets, state: GameState) -> None:
-    pygame.draw.line(screen, BOARD_BORDER, (0, HEADER_HEIGHT - 1), (WINDOW_SIZE[0], HEADER_HEIGHT - 1))
+    layout = assets.layout
+    width = layout.window_size[0]
+    pygame.draw.line(
+        screen,
+        BOARD_BORDER,
+        (0, layout.header_height - 1),
+        (width, layout.header_height - 1),
+    )
 
-    x = blit_stat(screen, assets, HEADER_PAD, "SKOR", str(state.score), ACCENT)
-    blit_stat(screen, assets, x + 28, "EN YÜKSEK", str(state.best), ACCENT_SOFT)
+    x = blit_stat(screen, assets, layout.header_pad, "SKOR", str(state.score), ACCENT)
+    blit_stat(screen, assets, x + layout.stat_block_gap, "REKOR", str(state.best), ACCENT_SOFT)
 
-    right = WINDOW_SIZE[0] - HEADER_PAD
-    speed = assets.font_side.render(f"{1000 / state.tick_ms:.1f} tick/sn", True, ACCENT_SOFT)
-    screen.blit(speed, (right - speed.get_width(), 8))
-    hint = assets.font_hint.render("P duraklat  ·  R yeniden başlat  ·  ESC çık", True, TEXT_DIM)
-    screen.blit(hint, (right - hint.get_width(), 34))
+    right = width - layout.header_pad
+    speed = assets.font_side.render(f"{1000 / state.tick_ms:.1f} adım/sn", False, ACCENT_SOFT)
+    screen.blit(speed, (right - speed.get_width(), layout.header_speed_y))
+    hint = assets.font_hint.render(HINT_TEXT, False, TEXT_DIM)
+    screen.blit(hint, (right - hint.get_width(), layout.header_hint_y))
 
 
 def draw_overlay(screen: pygame.Surface, assets: Assets, title: str, lines: Sequence[str]) -> None:
-    veil = pygame.Surface(WINDOW_SIZE, pygame.SRCALPHA)
-    veil.fill((6, 7, 11, 176))
-    screen.blit(veil, (0, 0))
+    layout = assets.layout
+    board = layout.board_rect()
+    veil = pygame.Surface(board.size, pygame.SRCALPHA)
+    veil.fill((6, 7, 11, 255))
+    screen.blit(veil, board.topleft)
 
-    center_x = WINDOW_SIZE[0] // 2
-    center_y = WINDOW_SIZE[1] // 2
-    title_surface = assets.font_title.render(title, True, TEXT)
-    screen.blit(title_surface, title_surface.get_rect(center=(center_x, center_y - 70)))
+    center_x = board.centerx
+    center_y = board.centery
+    title_surface = assets.font_title.render(title, False, TEXT)
 
-    offset = center_y + 10
+    line_gap = layout.overlay_line_gap
+    line_height = assets.font_body.get_height() + line_gap
+    gap = layout.overlay_gap
+    block_height = title_surface.get_height() + gap + line_height * len(lines) - line_gap
+    top = center_y - block_height // 2
+
+    screen.blit(title_surface, title_surface.get_rect(midtop=(center_x, top)))
+    y = top + title_surface.get_height() + gap
     for line in lines:
-        surface = assets.font_body.render(line, True, TEXT_DIM)
-        screen.blit(surface, surface.get_rect(center=(center_x, offset)))
-        offset += 34
+        surface = assets.font_body.render(line, False, OVERLAY_LINE)
+        screen.blit(surface, surface.get_rect(midtop=(center_x, y)))
+        y += line_height
 
 
 def draw(screen: pygame.Surface, assets: Assets, state: GameState, now: int, alpha: float) -> None:
@@ -431,6 +642,8 @@ def queue_turn(state: GameState, direction: tuple[int, int]) -> None:
 def handle_key(state: GameState, key: int) -> str | None:
     if key == pygame.K_ESCAPE:
         return "quit"
+    if key == pygame.K_F11:
+        return "fullscreen"
     if key in (pygame.K_p, pygame.K_SPACE):
         if not state.game_over:
             state.paused = not state.paused
@@ -443,19 +656,56 @@ def handle_key(state: GameState, key: int) -> str | None:
     return None
 
 
+def set_display_mode(size: tuple[int, int], flags: int = 0) -> pygame.Surface:
+    """Pencereyi açar; döşeyen pencere yöneticisinin zorunlu boyut değişimini sessizce kabul eder.
+
+    Bazı pencere yöneticileri istenen boyutu yok sayıp pencereyi kendisi
+    boyutlandırır. pygame bunu RuntimeWarning olarak basar; gerçek boyut
+    `get_size()` üzerinden okunup yerleşim yeniden hesaplandığı için uyarı
+    gürültüden ibarettir.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return pygame.display.set_mode(size, flags)
+
+
 def run_game(assets: Assets) -> int:
     screen = pygame.display.get_surface()
     clock = pygame.time.Clock()
     state = new_state()
     accumulator = 0.0
+    fullscreen = False
+    windowed_size = assets.layout.window_size
 
     running = True
     while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
-            elif event.type == pygame.KEYDOWN and handle_key(state, event.key) == "quit":
-                running = False
+            elif not fullscreen and event.type in (pygame.VIDEORESIZE, pygame.WINDOWRESIZED):
+                # SDL2, RESIZABLE pencerede display surface'i kendisi yeniden
+                # boyutlandırır; burada set_mode çağırmak gerekmez. Eski `screen`
+                # referansı geçersiz olabileceği için yüzeyi yeniden al.
+                screen = pygame.display.get_surface()
+                width, height = screen.get_size()
+                size = (max(1, width), max(1, height))
+                # Karşılaştırma pencerenin yeni boyutuyla değil, çizili arka
+                # planın (layout) boyutuyla yapılır; aksi halde surface zaten
+                # güncellendiği için yenileme hiç tetiklenmez.
+                if size != assets.layout.window_size:
+                    windowed_size = size
+                    assets = load_assets(layout_from_window(*size))
+            elif event.type == pygame.KEYDOWN:
+                action = handle_key(state, event.key)
+                if action == "quit":
+                    running = False
+                elif action == "fullscreen":
+                    fullscreen = not fullscreen
+                    if fullscreen:
+                        screen = set_display_mode((0, 0), pygame.FULLSCREEN)
+                    else:
+                        screen = set_display_mode(windowed_size, pygame.RESIZABLE)
+                    assets = load_assets(layout_from_window(*screen.get_size()))
 
         accumulator += clock.tick(FRAME_CAP) / 1000.0
         while accumulator * 1000.0 >= state.tick_ms:
@@ -468,29 +718,71 @@ def run_game(assets: Assets) -> int:
     return 0
 
 
-def verify_interpolation() -> bool:
+def verify_interpolation(layout: Layout) -> bool:
     """Ara konum hesabını sayısal olarak doğrular (büyüme ve kayma dahil)."""
     prev = [(5, 5), (4, 5), (3, 5)]
     cur = [(6, 5), (5, 5), (4, 5), (3, 5)]
 
-    start = cell_center(prev[0])
-    end = cell_center(cur[0])
-    neck_start = cell_center(prev[1])
-    neck_end = cell_center(cur[1])
-    mid = lerp_snake(prev, cur, 0.5)
+    start = layout.cell_center(prev[0])
+    end = layout.cell_center(cur[0])
+    neck_start = layout.cell_center(prev[1])
+    neck_end = layout.cell_center(cur[1])
+    mid = lerp_snake(layout, prev, cur, 0.5)
     if len(mid) != len(cur):
         return False
     if mid[0] != ((start[0] + end[0]) / 2, (start[1] + end[1]) / 2):
         return False
     if mid[1] != ((neck_start[0] + neck_end[0]) / 2, (neck_start[1] + neck_end[1]) / 2):
         return False
-    grown_tail = cell_center(cur[-1])
+    grown_tail = layout.cell_center(cur[-1])
     return abs(mid[-1][0] - grown_tail[0]) < 1e-9 and abs(mid[-1][1] - grown_tail[1]) < 1e-9
 
 
+def verify_layouts() -> bool:
+    """Farklı pencere ölçülerinde tahta ve header'ın taşmadığını doğrular."""
+    ok = True
+    for width, height in ((800, 622), (1000, 778), (1200, 933), (1920, 1080), (640, 480)):
+        layout = layout_from_window(width, height)
+        fonts = load_fonts(layout)
+        board = layout.board_rect()
+        problems: list[str] = []
+
+        if layout.window_size != (width, height):
+            problems.append("pencere ölçüsü")
+        if board.left < 0 or board.top < 0 or board.right > width or board.bottom > height:
+            problems.append("tahta taşması")
+        if board.width != GRID * layout.cell:
+            problems.append("tahta/hücre uyumu")
+        if layout.header_baseline - fonts["value"].get_ascent() < 0:
+            problems.append("başlık üst kesilmesi")
+        if layout.header_hint_y + fonts["hint"].get_height() > layout.header_height:
+            problems.append("ipucu alt kesilmesi")
+
+        stats_end = (
+            layout.header_pad
+            + fonts["label"].size("SKOR")[0]
+            + layout.stat_gap
+            + fonts["value"].size("99999")[0]
+            + layout.stat_block_gap
+            + fonts["label"].size("REKOR")[0]
+            + layout.stat_gap
+            + fonts["value"].size("99999")[0]
+        )
+        speed_x = width - layout.header_pad - fonts["side"].size("7.7 adım/sn")[0]
+        hint_x = width - layout.header_pad - fonts["hint"].size(HINT_TEXT)[0]
+        if stats_end >= min(speed_x, hint_x):
+            problems.append("başlık çakışması")
+
+        if problems:
+            ok = False
+            print(f"yerleşim {width}x{height}: {', '.join(problems)}")
+    return ok
+
+
 def run_smoke_test(assets: Assets, ticks: int) -> int:
-    """Pencereyi açmadan oyun mantığını ve çizimi doğrular."""
-    interpolated = verify_interpolation()
+    """Pencereyi açmadan oyun mantığını, yerleşimi ve çizimi doğrular."""
+    interpolated = verify_interpolation(assets.layout)
+    layouts_ok = verify_layouts()
     screen = pygame.display.get_surface()
     state = new_state(random.Random(7))
     games = 0
@@ -526,7 +818,8 @@ def run_smoke_test(assets: Assets, ticks: int) -> int:
 
     print(f"smoke-test tamam: {ticks} tick, {games} oyun sonu, {len(state.snake)} segment, skor {state.score}")
     print(f"enterpolasyon doğrulaması: {'geçti' if interpolated else 'KALDI'}")
-    return 0 if interpolated else 1
+    print(f"yerleşim doğrulaması: {'geçti' if layouts_ok else 'KALDI'}")
+    return 0 if interpolated and layouts_ok else 1
 
 
 def steer_to_center(state: GameState) -> None:
@@ -545,6 +838,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Minimal Pygame yılan oyunu")
     parser.add_argument("--smoke-test", action="store_true", help="Pencere açmadan kısa doğrulama koşusu")
     parser.add_argument("--ticks", type=int, default=SMOKE_TEST_TICKS, help="Smoke test tick sayısı")
+    parser.add_argument("--scale", type=float, default=None, help="Pencere ölçeği (config.toml değerini geçersiz kılar)")
+    parser.add_argument("--fullscreen", action="store_true", default=None, help="Tam ekran başlat")
     return parser.parse_args(argv)
 
 
@@ -553,10 +848,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.smoke_test:
         os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
+    settings = load_settings()
+    if args.scale is not None:
+        settings = Settings(scale=clamp_scale(args.scale), fullscreen=settings.fullscreen)
+    if args.fullscreen is not None:
+        settings = Settings(scale=settings.scale, fullscreen=args.fullscreen)
+
     pygame.init()
     pygame.display.set_caption("Yılan")
-    pygame.display.set_mode(WINDOW_SIZE)
-    assets = load_assets()
+    if settings.fullscreen:
+        screen = set_display_mode((0, 0), pygame.FULLSCREEN)
+        layout = layout_from_window(*screen.get_size())
+    else:
+        layout = layout_from_scale(settings.scale)
+        screen = set_display_mode(layout.window_size, pygame.RESIZABLE)
+        if screen.get_size() != layout.window_size:
+            layout = layout_from_window(*screen.get_size())
+    assets = load_assets(layout)
 
     code = run_smoke_test(assets, args.ticks) if args.smoke_test else run_game(assets)
     pygame.quit()
