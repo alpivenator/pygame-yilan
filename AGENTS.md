@@ -40,18 +40,22 @@ interpreter'ı bulup `.venv` oluşturur, `pygame-ce` eksikse
   genişlet.
 - `python main.py` sonsuza kadar döngüde kalır; otomatik çıkmayan bir komut
   olarak çalıştırma.
-- Görsel: `.venv/bin/python preview_shot.py` oyunu üç durumda
-  (`preview_play.png`, `preview_paused.png`, `preview_over.png`) diske yazar.
-  Betik `SDL_VIDEODRIVER=dummy` kullanır ve `sys.path`'i kendi dizinine çevirir;
-  pencere açmaz, ekran gerektirmez. Çıktılar `preview_*.png` deseniyle ignore
-  edilir.
+- Görsel: `.venv/bin/python scripts/preview_shot.py` oyunu üç durumda
+  `docs/preview/preview_play.png`, `preview_paused.png`, `preview_over.png`
+  olarak yazar. Betik `SDL_VIDEODRIVER=dummy` kullanır, `sys.path`'i repo
+  köküne çevirir ve çıktı dizinini kendisi oluşturur; pencere açmaz, ekran
+  gerektirmez, hangi dizinden çalıştırılırsa çalıştırılsın repo içine yazar.
+  `docs/preview/` ignore'dadır.
 - `docs/screenshot.png` takipte olmalıdır. Oyun görünümü değişirse
-  `preview_play.png` üretilip onun üzerine kopyalanır.
+  `docs/preview/preview_play.png` üretilip onun üzerine kopyalanır.
 - Test/lint altyapısı yok. Eklenirse buraya yaz.
 
 ## Yapı
 - `play.sh` kullanıcıya dönük başlatıcı; argümanları olduğu gibi `main.py`'ye
   geçirir.
+- `scripts/preview_shot.py` önizleme görüntülerini üretir: repo kökünü
+  `sys.path`'e ekler ve `docs/preview/` altına yazar; çalışma dizininden
+  bağımsızdır.
 - `main.py` tek giriş noktası; katmanlar: sabitler, `GameState` dataclass'ı,
   `advance(state)` (tek tick) ve `draw()`.
 - Tahta sabitleri: `GRID = 20`, `CELL = 28` (560×560 tahta), `MARGIN_X = 120`,

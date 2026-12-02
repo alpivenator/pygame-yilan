@@ -72,15 +72,19 @@ Harici dosya yok; her şey kod içinde çiziliyor:
 - Başın altında yumuşak ışık halesi, meyvenin çevresinde sıcak parıltı.
 - Skor ve en yüksek değer vurgu renkleriyle başlıkta.
 
+Önizleme görüntüleri `scripts/preview_shot.py` ile `docs/preview/` altına
+yazılır; README'deki ekran görüntüsü `docs/screenshot.png` dosyasıdır.
+
 ## Proje yapısı
 
 ```
 .
 ├── main.py             oyunun tamamı (tek dosya)
 ├── play.sh             başlatıcı (ortam ve bağımlılık kontrolü)
-├── preview_shot.py     ekran görüntüsü üreten yardımcı betik
 ├── requirements.txt    bağımlılıklar
-├── docs/               README görselleri
+├── scripts/
+│   └── preview_shot.py ekran görüntüsü üreten yardımcı betik
+├── docs/               ekran görüntüsü ve üretilen önizlemeler
 ├── AGENTS.md           geliştirme ve katkı kuralları
 └── LICENSE             MIT
 ```

@@ -3,13 +3,18 @@ import pathlib
 import random
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT / "docs" / "preview"
+
+sys.path.insert(0, str(ROOT))
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pygame
 
 import main
+
+OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 pygame.init()
 screen = pygame.display.set_mode(main.WINDOW_SIZE)
@@ -26,16 +31,16 @@ state.score = 120
 state.best = 340
 
 main.draw(screen, assets, state, 400, 0.45)
-pygame.image.save(screen, "preview_play.png")
+pygame.image.save(screen, OUT_DIR / "preview_play.png")
 
 state.paused = True
 main.draw(screen, assets, state, 900, 0.9)
-pygame.image.save(screen, "preview_paused.png")
+pygame.image.save(screen, OUT_DIR / "preview_paused.png")
 
 state.paused = False
 state.game_over = True
 main.draw(screen, assets, state, 1200, 0.7)
-pygame.image.save(screen, "preview_over.png")
+pygame.image.save(screen, OUT_DIR / "preview_over.png")
 
 pygame.quit()
-print("ok")
+print(f"ok: {OUT_DIR}")
