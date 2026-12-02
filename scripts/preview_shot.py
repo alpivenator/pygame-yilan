@@ -17,8 +17,10 @@ import main
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 pygame.init()
-screen = pygame.display.set_mode(main.WINDOW_SIZE)
-assets = main.load_assets()
+settings = main.load_settings()
+layout = main.layout_from_scale(settings.scale)
+screen = pygame.display.set_mode(layout.window_size)
+assets = main.load_assets(layout)
 state = main.new_state(random.Random(3))
 
 for _ in range(6):
