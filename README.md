@@ -1,83 +1,37 @@
 # Yılan
 
-Klavye ile oynanan, tek dosyalık Pygame yılan oyunu. Harici görsel veya ses
-dosyası yok — tahta, yılan ve meyve tamamen kod içinde çizilir. Arayüz yazıları
-için repoda gömülü tek bir pixel font bulunur. Pencere boyutu ve tüm arayüz
-`config.toml` içindeki ölçekle büyütülebilir; pencere sürüklenerek
-boyutlandırılabilir ve `F11` ile tam ekrana geçilir.
+Klavye ile oynanan küçük bir pygame yılan oyunu. Oyun kodu `main.py` içinde.
+Tahta, yılan ve meyve kodla çizilir, dışarıdan görsel ya da ses dosyası
+yüklenmez. Repodaki tek harici dosya arayüz fontu.
 
 ![Oynanış ekranı](docs/screenshot.png)
 
-## Özellikler
+## Kurulum
 
-- 20×20 ızgara tahta, ok tuşları veya `W` `A` `S` `D` ile yön kontrolü.
-- Tamamen kod içinde üretilen görseller: degrade zemin, dama dokusu, vignette,
-  ışık haleleri ve gradyanlı yılan gövdesi.
-- Sabit adımlı mantık + enterpolasyonlu çizim: yılan 130 ms'de bir sıçramaz,
-  ekranın 120 Hz'inde akıcı ilerler.
-- Her meyve yenince oyun hızlanır; 20×20 tahtayı tamamen doldurursan kazanırsın.
-- Ölçeklenebilir arayüz: pencere büyüdükçe tahta, boşluklar ve yazılar aynı
-  oranda büyür; pixel font keskinliğini korur.
-- Harici görsel/ses yok; tek harici varlık arayüz fontu (`assets/fonts/`).
-
-## Gereksinimler
-
-- **Python 3.11, 3.12 veya 3.13** (3.14 ve üstü için pygame wheel'ı
-  yayımlanmıyor, kurulum derlemeye düşüyor)
-- `pygame-ce` (bkz. `requirements.txt`)
-
-## Hızlı başlatma
-
-    chmod +x play.sh   # yalnızca bir kez
     ./play.sh
 
-`play.sh` sırasıyla `python3.13`, `python3.12`, `python3.11` ve `python3`
-ikililerini arar, uygun olanla `.venv` sanal ortamını oluşturur ve `pygame-ce`
-eksikse kurar. Mevcut `venv/` veya `.venv/` dizini varsa yeniden kullanılır.
-Betiğe verilen argümanlar doğrudan oyuna geçer:
+Betik mevcut `venv/` veya `.venv/` dizinini kullanır. Yoksa sırasıyla
+`python3.13`, `python3.12`, `python3.11` ve `python3` ikililerine bakar,
+uygun sürümle `.venv` oluşturur ve `pygame-ce` eksikse kurar. Argümanlar
+doğrudan oyuna geçer:
 
     ./play.sh --help
-    ./play.sh --smoke-test
 
-## Manuel kurulum
+Python 3.11, 3.12 veya 3.13 gerekiyor. 3.14 ve üstü için pygame wheel'i yok.
+Kurulum derlemeye düşer.
 
-    python3 -m venv .venv
+Elle kurmak istersen:
+
+    python3.12 -m venv .venv
     source .venv/bin/activate
     pip install -r requirements.txt
     python main.py
 
-Windows'ta sanal ortamı etkinleştirmek için `.venv\Scripts\activate` kullanılır;
-`play.sh` yalnızca POSIX kabuklarında (Linux, macOS) çalışır.
+`python3.12` yerine 3.11 veya 3.13 de kullanılabilir. Windows'ta sanal ortamı
+`.venv\Scripts\activate` ile açıyorsun. `play.sh` ise yalnızca POSIX
+kabuklarında (Linux, macOS) çalışır.
 
-## Ayarlar
-
-Pencere ölçeği ve başlangıç modu `config.toml` dosyasından ayarlanır:
-
-    scale = 1.25
-    fullscreen = false
-
-- `scale`: arayüzün tamamını (tahta, boşluklar, fontlar) ölçekler. `1.0`
-  800×622 tasarım boyutudur; varsayılan `1.25` → 1000×778.
-- `fullscreen`: oyun tam ekran başlasın mı. Oyun içinde `F11` ile de
-  değiştirilebilir.
-
-| Ölçek | Pencere | Not |
-| --- | --- | --- |
-| 1.00 | 800×622 | tasarım boyutu |
-| 1.25 | 1000×778 | varsayılan |
-| 1.50 | 1200×933 | 1080p'ye sığar |
-| 1.75 | 1400×1088 | 1080p'ye sığmaz |
-
-1080p ekranlarda üst sınır yaklaşık `1.7`'dir. Ayar komut satırından da
-verilebilir; parametre `config.toml` değerini geçersiz kılar:
-
-    ./play.sh --scale 1.5
-    ./play.sh --fullscreen
-
-Pencere sürüklenerek boyutlandırıldığında ölçek otomatik yeniden hesaplanır.
-Tahta kare kalır; pencere oranı değişince artan alan kenar boşluğu olur.
-
-## Kontroller
+## Oynanış
 
 | Tuş | İşlev |
 | --- | --- |
@@ -87,52 +41,56 @@ Tahta kare kalır; pencere oranı değişince artan alan kenar boşluğu olur.
 | `F11` | Tam ekran / pencere |
 | `ESC` | Çık |
 
-## Oyun kuralları
+Yılan kenara ya da kendi gövdesine çarparsa oyun biter. Her meyve 10 puan
+kazandırır, yılanı bir hücre uzatır ve adım aralığını 4 ms kısaltır (130
+ms'den 65 ms'ye kadar). 20×20 tahtadaki 400 hücrenin hepsi dolduğunda
+kazanırsın.
 
-- Yılan kenara veya kendi gövdesine çarpınca oyun biter.
-- Meyve yiyince 10 puan kazanılır ve yılan bir hücre uzar.
-- Her meyve sonrası adım aralığı 4 ms kısalır (130 ms → en fazla 65 ms),
-  yani oyun zamanla hızlanır.
-- 20×20 tahta tamamen dolarsa kazanırsın.
+## Ayarlar
 
-## Görseller
+Pencere ölçeği ve başlangıç modu `config.toml` dosyasından ayarlanır:
 
-Harici görsel veya ses dosyası yok; her şey kod içinde çiziliyor. Tek istisna,
-başlık ve menü yazıları için kullanılan Pixelify Sans fontu:
+    scale = 1.25
+    fullscreen = false
 
-- Koyu lacivert/mor degrade zemin, kenarlarda vignette, tahtada düşük
-  kontrastlı dama dokusu ve ızgara çizgileri.
-- Yılan tek parça bir gövde olarak çiziliyor: kalın çizgi + yuvarlak eklemler,
-  baştan kuyruğa lime → turkuaz → mavi gradyan ve ince parlak kenar.
-- Başın altında yumuşak ışık halesi, meyvenin çevresinde sıcak parıltı.
-- Skor ve rekor değerleri vurgu renkleriyle başlıkta.
-- Yazılar `assets/fonts/` altındaki Pixelify Sans ile, kenar yumuşatma kapalı
-  olarak çizilir; font dosyası yoksa pygame'in varsayılan fontuna düşer.
-- Tüm arayüz aynı ölçekle büyür; pencere boyutu değişince yazılar da büyür ve
-  keskin kalır.
+`scale` arayüzün tamamını büyütür: tahta, boşluklar ve fontlar aynı oranda
+ölçeklenir. `1.0` tasarım boyutudur (800×622), varsayılan `1.25` pencereyi
+1000×778 yapar. 1080p bir ekranda üst sınır yaklaşık `1.7`. `fullscreen`
+oyunu tam ekran açar. Oyun içinde `F11` ile de değişir.
 
-Önizleme görüntüleri `scripts/preview_shot.py` ile `docs/preview/` altına
-yazılır; README'deki ekran görüntüsü `docs/screenshot.png` dosyasıdır.
+Komut satırı değerleri `config.toml` dosyasını geçersiz kılar:
+
+    ./play.sh --scale 1.5
+    ./play.sh --fullscreen
+
+Pencereyi sürükleyerek boyutlandırabilirsin. Tahta kare kalır, artan alan
+kenar boşluğuna gider ve yazılar yeni ölçüye göre yeniden çizilir.
+
+## Görünüm
+
+Arka plan koyu lacivert/mor bir degrade. Kenar karartması ve tahtada düşük
+kontrastlı dama dokusu var. Yılan tek parça bir gövde gibi çizilir: baştan
+kuyruğa lime, turkuaz ve mavi arasında geçen gradyan, ince parlak bir kenar ve
+başın altında yumuşak ışık halesi. Meyvenin çevresinde sıcak bir parıltı var.
+Üst şerit skoru, rekoru, adım hızını ve tuş ipucunu taşır.
+
+Mantık sabit aralıkla ilerlerken çizim iki adım arasındaki ara konumu
+hesapladığı için yılan sıçramadan kayar. Yazılar `assets/fonts/` altındaki
+Pixelify Sans ile, kenar yumuşatma kapalı olarak çizilir. Font dosyası
+bulunamazsa pygame'in varsayılan fontuna düşer.
+
+`scripts/preview_shot.py` oyunu üç durumda `docs/preview/` altına kaydeder:
+oynanış, duraklatma ve oyun sonu.
 
 ## Proje yapısı
 
-```
-.
-├── main.py             oyunun tamamı (tek dosya)
-├── play.sh             başlatıcı (ortam ve bağımlılık kontrolü)
-├── config.toml         ölçek ve tam ekran ayarları
-├── requirements.txt    bağımlılıklar
-├── assets/fonts/       Pixelify Sans fontu ve OFL lisansı
-├── scripts/
-│   └── preview_shot.py ekran görüntüsü üreten yardımcı betik
-├── docs/               ekran görüntüsü ve üretilen önizlemeler
-├── AGENTS.md           geliştirme ve katkı kuralları
-└── LICENSE             MIT
-```
+`play.sh` başlatıcı, `config.toml` ayarlar, `scripts/preview_shot.py` önizleme
+betiği, `assets/fonts/` font. Dosyaların işini ve oyun döngüsünün akışını
+[ARCHITECTURE.md](ARCHITECTURE.md) anlatıyor.
 
 ## Lisans
 
-MIT — ayrıntılar için [LICENSE](LICENSE) dosyasına bak.
+Proje MIT lisansıyla dağıtılıyor. Ayrıntılar için [LICENSE](LICENSE).
 
 `assets/fonts/` altındaki Pixelify Sans, SIL Open Font License 1.1 ile
-dağıtılır; metni `assets/fonts/OFL.txt` içinde.
+dağıtılıyor. Lisans metni `assets/fonts/OFL.txt` içinde.
